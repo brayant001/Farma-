@@ -1,0 +1,1385 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FARMA+ | Dashboard Analítico</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --green-dark:  #145a32;
+      --green-main:  #1e8449;
+      --green-light: #27ae60;
+      --teal:        #17a589;
+      --teal-light:  #48c9b0;
+      --red:         #c0392b;
+      --orange:      #e67e22;
+      --yellow:      #f1c40f;
+      --bg:          #eef5ee;
+      --card:        #ffffff;
+      --border:      #d5e8d5;
+      --text:        #1c3a20;
+      --muted:       #6c8a6e;
+      --shadow:      0 2px 8px rgba(0,0,0,.08);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+    /* ── LOADING ── */
+    #loading {
+      position: fixed; inset: 0; background: var(--green-dark);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999;
+    }
+    .ld-logo { font-size: 42px; font-weight: 900; color: #fff; letter-spacing: -1px; margin-bottom: 8px; }
+    .ld-logo em { color: #90ee90; font-style: normal; }
+    .ld-sub { font-size: 13px; color: rgba(255,255,255,.6); margin-bottom: 28px; }
+    .ld-bar  { width: 220px; height: 5px; background: rgba(255,255,255,.2); border-radius: 3px; overflow: hidden; }
+    .ld-fill { height: 100%; background: #90ee90; border-radius: 3px; width: 0; transition: width .35s ease; }
+    .ld-txt  { margin-top: 12px; font-size: 12px; color: rgba(255,255,255,.5); }
+
+    /* ── HEADER ── */
+    .hdr {
+      background: var(--green-dark); padding: 0 24px;
+      display: flex; align-items: center; gap: 16px;
+      position: sticky; top: 0; z-index: 100;
+      box-shadow: 0 2px 12px rgba(0,0,0,.25);
+    }
+    .hdr-logo { font-size: 22px; font-weight: 900; color: #fff; letter-spacing: -1px; padding: 14px 0; white-space: nowrap; }
+    .hdr-logo em { color: #90ee90; font-style: normal; }
+    .hdr-logo small { font-size: 10px; font-weight: 400; opacity: .55; margin-left: 6px; }
+    .nav { display: flex; gap: 2px; margin-left: auto; background: rgba(0,0,0,.2); border-radius: 8px; padding: 4px; }
+    .nbtn {
+      border: none; background: none; color: rgba(255,255,255,.65);
+      padding: 7px 14px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600;
+      white-space: nowrap; transition: all .15s;
+    }
+    .nbtn:hover { background: rgba(255,255,255,.12); color: #fff; }
+    .nbtn.on  { background: #fff; color: var(--green-dark); }
+    .last-upd { font-size: 11px; color: rgba(255,255,255,.4); white-space: nowrap; margin-left: 8px; }
+
+    /* ── LAYOUT ── */
+    .content { max-width: 1380px; margin: 0 auto; padding: 20px 20px; }
+    .tab-panel { display: none; }
+    .tab-panel.on { display: block; }
+
+    /* ── FILTER BAR ── */
+    .fbar {
+      background: var(--card); border-radius: 10px; padding: 10px 16px;
+      display: flex; flex-wrap: wrap; gap: 10px; align-items: center;
+      margin-bottom: 16px; box-shadow: var(--shadow);
+    }
+    .fbar label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+    .fbar select {
+      border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px;
+      font-size: 12px; color: var(--text); background: #fff; cursor: pointer; min-width: 120px;
+    }
+    .fbar select:focus { outline: none; border-color: var(--green-main); }
+    .fbtn-reset {
+      margin-left: auto; background: var(--green-main); color: #fff; border: none;
+      border-radius: 6px; padding: 5px 14px; font-size: 12px; cursor: pointer; font-weight: 600;
+    }
+    .fbtn-reset:hover { background: var(--green-dark); }
+
+    /* ── KPI GRID ── */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px; margin-bottom: 16px; }
+    .kpi {
+      background: var(--card); border-radius: 10px; padding: 18px 20px;
+      box-shadow: var(--shadow); border-left: 4px solid var(--green-main);
+    }
+    .kpi.red    { border-left-color: var(--red); }
+    .kpi.orange { border-left-color: var(--orange); }
+    .kpi.teal   { border-left-color: var(--teal); }
+    .kpi.yellow { border-left-color: var(--yellow); }
+    .kpi-lbl { font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: .5px; }
+    .kpi-val { font-size: 28px; font-weight: 800; color: var(--text); margin: 3px 0 2px; line-height: 1; }
+    .kpi-sub { font-size: 11px; color: var(--muted); }
+    .up   { color: var(--green-light); font-weight: 700; }
+    .down { color: var(--red); font-weight: 700; }
+
+    /* ── INSIGHT BANNER ── */
+    .insights {
+      background: linear-gradient(135deg, var(--green-dark) 0%, var(--green-main) 100%);
+      border-radius: 10px; padding: 14px 20px; margin-bottom: 16px; color: #fff;
+      display: flex; gap: 24px; flex-wrap: wrap; box-shadow: var(--shadow);
+    }
+    .ins-item { font-size: 12px; }
+    .ins-item strong { display: block; font-size: 10px; opacity: .65; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 2px; }
+
+    /* ── CHARTS ── */
+    .chart-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; margin-bottom: 16px; }
+    .chart-row.full { grid-template-columns: 1fr; }
+    .ccard { background: var(--card); border-radius: 10px; padding: 18px 20px; box-shadow: var(--shadow); }
+    .ccard-title { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+    .ccard-title span { font-size: 10px; font-weight: 500; color: var(--muted); background: var(--bg); border-radius: 20px; padding: 2px 8px; }
+
+    /* ── TABLES ── */
+    .tcard { background: var(--card); border-radius: 10px; padding: 18px 20px; box-shadow: var(--shadow); margin-bottom: 16px; }
+    .tcard-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; flex-wrap: wrap; gap: 8px; }
+    .tcard-title { font-size: 13px; font-weight: 700; }
+    .tsearch {
+      border: 1px solid var(--border); border-radius: 6px; padding: 5px 10px; font-size: 12px; width: 200px;
+    }
+    .tsearch:focus { outline: none; border-color: var(--green-main); }
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    thead th {
+      background: #f4faf4; padding: 8px 10px; text-align: left; font-size: 10px;
+      font-weight: 700; text-transform: uppercase; color: var(--muted); letter-spacing: .3px;
+      border-bottom: 2px solid var(--border); white-space: nowrap; cursor: pointer; user-select: none;
+    }
+    thead th:hover { background: #ebf5eb; }
+    tbody tr { border-bottom: 1px solid #f0f5f0; }
+    tbody tr:hover { background: #f8fcf8; }
+    tbody td { padding: 7px 10px; vertical-align: middle; }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .rank { color: var(--muted); font-size: 11px; text-align: center; width: 30px; }
+
+    /* ── BADGES ── */
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 10px; font-weight: 700; }
+    .b-red    { background: #fdecea; color: var(--red); }
+    .b-orange { background: #fef5e7; color: var(--orange); }
+    .b-green  { background: #eafaf1; color: var(--green-light); }
+    .b-gray   { background: #f0f0f0; color: #666; }
+    .b-teal   { background: #e8f8f5; color: var(--teal); }
+    .b-yellow { background: #fef9e7; color: #c7a000; }
+
+    /* ── PAGINATION ── */
+    .pg { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+    .pg-info { font-size: 11px; color: var(--muted); }
+    .pg-btns { display: flex; gap: 3px; }
+    .pbtn {
+      border: 1px solid var(--border); background: #fff; border-radius: 4px;
+      padding: 3px 9px; font-size: 11px; cursor: pointer; color: var(--text);
+    }
+    .pbtn:hover { background: var(--bg); }
+    .pbtn.on { background: var(--green-main); color: #fff; border-color: var(--green-main); }
+    .pbtn:disabled { opacity: .35; cursor: not-allowed; }
+
+    /* ── SPLIT TWO ── */
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+
+    /* ── SCROLLBAR ── */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #b5c9b5; border-radius: 3px; }
+
+    @media (max-width: 800px) {
+      .nav { gap: 1px; }
+      .nbtn { padding: 6px 8px; font-size: 11px; }
+      .chart-row { grid-template-columns: 1fr; }
+      .two-col   { grid-template-columns: 1fr; }
+      .content   { padding: 12px; }
+      .last-upd  { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- LOADING -->
+<div id="loading">
+  <div class="ld-logo">FARMA<em>+</em></div>
+  <div class="ld-sub">MÁS POR TU SALUD · Dashboard Analítico</div>
+  <div class="ld-bar"><div class="ld-fill" id="ldFill"></div></div>
+  <div class="ld-txt" id="ldTxt">Inicializando...</div>
+</div>
+
+<!-- HEADER -->
+<header class="hdr">
+  <div class="hdr-logo">FARMA<em>+</em><small>Dashboard</small></div>
+  <nav class="nav">
+    <button class="nbtn on"  onclick="goTab(0)">📊 Resumen</button>
+    <button class="nbtn"     onclick="goTab(1)">🚨 Alertas</button>
+    <button class="nbtn"     onclick="goTab(2)">📈 Tendencias</button>
+    <button class="nbtn"     onclick="goTab(3)">💰 Transacciones</button>
+    <button class="nbtn"     onclick="goTab(4)">📦 Financiero</button>
+  </nav>
+  <div class="last-upd" id="lastUpd"></div>
+</header>
+
+<main class="content">
+
+  <!-- ════════════════════════════════ TAB 0: RESUMEN ════════════════════════════════ -->
+  <div class="tab-panel on" id="tab0">
+    <div class="fbar">
+      <label>Mes</label>
+      <select id="f0-mes" onchange="r0()"><option value="">Todos</option></select>
+      <label>Macro Cat.</label>
+      <select id="f0-macro" onchange="r0()"><option value="">Todas</option></select>
+      <label>Departamento</label>
+      <select id="f0-dept" onchange="r0()"><option value="">Todos</option></select>
+      <button class="fbtn-reset" onclick="reset0()">↺ Limpiar</button>
+    </div>
+
+    <div id="kpi0" class="kpi-grid"></div>
+    <div id="ins0" class="insights"></div>
+
+    <div class="chart-row">
+      <div class="ccard">
+        <div class="ccard-title">Ventas por Mes <span>unidades</span></div>
+        <canvas id="ch0-mes" height="200"></canvas>
+      </div>
+      <div class="ccard">
+        <div class="ccard-title">Participación por Macro Categoría <span>último mes</span></div>
+        <canvas id="ch0-donut" height="200"></canvas>
+      </div>
+    </div>
+
+    <div class="tcard">
+      <div class="tcard-hdr">
+        <div class="tcard-title">🏆 Top Productos — Unidades Vendidas</div>
+        <input class="tsearch" placeholder="Buscar producto..." oninput="searchT('t0',this.value)">
+      </div>
+      <div class="tbl-wrap"><table id="t0"></table></div>
+      <div id="pg0" class="pg"></div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════ TAB 1: ALERTAS ════════════════════════════════ -->
+  <div class="tab-panel" id="tab1">
+    <div class="fbar">
+      <label>Prioridad</label>
+      <select id="f1-prior" onchange="r1()"><option value="">Todas</option></select>
+      <label>Departamento</label>
+      <select id="f1-dept" onchange="r1()"><option value="">Todos</option></select>
+      <label>Antibiótico</label>
+      <select id="f1-anti" onchange="r1()">
+        <option value="">Todos</option><option value="SI">Sí</option><option value="NO">No</option>
+      </select>
+      <button class="fbtn-reset" onclick="reset1()">↺ Limpiar</button>
+    </div>
+
+    <div id="kpi1" class="kpi-grid"></div>
+
+    <div class="chart-row">
+      <div class="ccard" style="grid-column:1/-1">
+        <div class="ccard-title">Productos sin Stock por Departamento</div>
+        <canvas id="ch1-dept" height="130"></canvas>
+      </div>
+    </div>
+
+    <div class="tcard">
+      <div class="tcard-hdr">
+        <div class="tcard-title">⚠️ Tabla de Alertas de Inventario</div>
+        <input class="tsearch" placeholder="Buscar producto..." oninput="searchT('t1',this.value)">
+      </div>
+      <div class="tbl-wrap"><table id="t1"></table></div>
+      <div id="pg1" class="pg"></div>
+    </div>
+
+    <div class="two-col">
+      <div class="tcard" style="margin:0">
+        <div class="tcard-hdr">
+          <div class="tcard-title">🧪 Antibióticos en stock crítico</div>
+          <input class="tsearch" placeholder="Buscar..." oninput="searchT('t1b',this.value)">
+        </div>
+        <div class="tbl-wrap"><table id="t1b"></table></div>
+        <div id="pg1b" class="pg"></div>
+      </div>
+      <div class="tcard" style="margin:0">
+        <div class="tcard-hdr">
+          <div class="tcard-title">🗂️ Catálogo a Depurar</div>
+          <input class="tsearch" placeholder="Buscar..." oninput="searchT('t1c',this.value)">
+        </div>
+        <div class="tbl-wrap"><table id="t1c"></table></div>
+        <div id="pg1c" class="pg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════ TAB 2: TENDENCIAS ════════════════════════════════ -->
+  <div class="tab-panel" id="tab2">
+    <div class="fbar">
+      <label>Macro Cat.</label>
+      <select id="f2-macro" onchange="r2()"><option value="">Todas</option></select>
+      <label>Departamento</label>
+      <select id="f2-dept" onchange="r2()"><option value="">Todos</option></select>
+      <button class="fbtn-reset" onclick="reset2()">↺ Limpiar</button>
+    </div>
+
+    <div id="kpi2" class="kpi-grid"></div>
+    <div id="ins2" class="insights"></div>
+
+    <div class="chart-row">
+      <div class="ccard">
+        <div class="ccard-title">🔼 Top 10 Mayor Subida <span>variación unidades</span></div>
+        <canvas id="ch2-up" height="260"></canvas>
+      </div>
+      <div class="ccard">
+        <div class="ccard-title">🔽 Top 10 Mayor Caída <span>variación unidades</span></div>
+        <canvas id="ch2-dn" height="260"></canvas>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="tcard" style="margin:0">
+        <div class="tcard-hdr">
+          <div class="tcard-title">🆕 Productos Nuevos este Mes</div>
+          <input class="tsearch" placeholder="Buscar..." oninput="searchT('t2a',this.value)">
+        </div>
+        <div class="tbl-wrap"><table id="t2a"></table></div>
+        <div id="pg2a" class="pg"></div>
+      </div>
+      <div class="tcard" style="margin:0">
+        <div class="tcard-hdr">
+          <div class="tcard-title">📉 SKUs en Bajada</div>
+          <input class="tsearch" placeholder="Buscar..." oninput="searchT('t2b',this.value)">
+        </div>
+        <div class="tbl-wrap"><table id="t2b"></table></div>
+        <div id="pg2b" class="pg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════ TAB 3: TRANSACCIONES ════════════════════════════════ -->
+  <div class="tab-panel" id="tab3">
+    <div class="fbar">
+      <label>Mes</label>
+      <select id="f3-mes" onchange="r3()"><option value="">Todos</option></select>
+      <label>Caja</label>
+      <select id="f3-caja" onchange="r3()"><option value="">Todas</option></select>
+      <label>Usuario</label>
+      <select id="f3-user" onchange="r3()"><option value="">Todos</option></select>
+      <button class="fbtn-reset" onclick="reset3()">↺ Limpiar</button>
+    </div>
+
+    <div id="kpi3" class="kpi-grid"></div>
+    <div id="ins3" class="insights"></div>
+
+    <div class="chart-row">
+      <div class="ccard">
+        <div class="ccard-title">Monto Facturado Mensual <span>2025 vs 2026</span></div>
+        <canvas id="ch3-monto" height="200"></canvas>
+      </div>
+      <div class="ccard">
+        <div class="ccard-title">Tickets Emitidos por Mes <span>2025 vs 2026</span></div>
+        <canvas id="ch3-tix" height="200"></canvas>
+      </div>
+    </div>
+
+    <div class="ccard" style="margin-bottom:16px">
+      <div class="ccard-title">Formas de Pago — Tendencia Histórica <span>importe $</span></div>
+      <canvas id="ch3-pago" height="140"></canvas>
+    </div>
+
+    <div class="two-col">
+      <div class="tcard" style="margin:0">
+        <div class="tcard-hdr">
+          <div class="tcard-title">👥 Top Clientes 2025</div>
+          <input class="tsearch" placeholder="Buscar cliente..." oninput="searchT('t3a',this.value)">
+        </div>
+        <div class="tbl-wrap"><table id="t3a"></table></div>
+        <div id="pg3a" class="pg"></div>
+      </div>
+      <div class="tcard" style="margin:0">
+        <div class="tcard-hdr">
+          <div class="tcard-title">👥 Top Clientes 2026</div>
+          <input class="tsearch" placeholder="Buscar cliente..." oninput="searchT('t3b',this.value)">
+        </div>
+        <div class="tbl-wrap"><table id="t3b"></table></div>
+        <div id="pg3b" class="pg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════════════════════════════════ TAB 4: FINANCIERO ════════════════════════════════ -->
+  <div class="tab-panel" id="tab4">
+    <div class="fbar">
+      <label>Mes</label>
+      <select id="f4-mes" onchange="r4()"><option value="">Todos</option></select>
+      <label>Macro Cat.</label>
+      <select id="f4-macro" onchange="r4()"><option value="">Todas</option></select>
+      <label>Departamento</label>
+      <select id="f4-dept" onchange="r4()"><option value="">Todos</option></select>
+      <button class="fbtn-reset" onclick="reset4()">↺ Limpiar</button>
+    </div>
+
+    <div id="kpi4" class="kpi-grid"></div>
+
+    <div class="chart-row">
+      <div class="ccard">
+        <div class="ccard-title">Ingresos por Macro Categoría <span>importe $</span></div>
+        <canvas id="ch4-macro" height="200"></canvas>
+      </div>
+      <div class="ccard">
+        <div class="ccard-title">Distribución de Ingresos <span>% por categoría</span></div>
+        <canvas id="ch4-pie" height="200"></canvas>
+      </div>
+    </div>
+
+    <div class="ccard" style="margin-bottom:16px">
+      <div class="ccard-title">Top 20 Artículos por Importe Generado</div>
+      <canvas id="ch4-top20" height="180"></canvas>
+    </div>
+
+    <div class="two-col">
+      <div class="tcard" style="margin:0">
+        <div class="tcard-hdr">
+          <div class="tcard-title">📊 Unidades vs Importe por Departamento</div>
+        </div>
+        <div class="tbl-wrap"><table id="t4a"></table></div>
+      </div>
+      <div class="tcard" style="margin:0">
+        <div class="tcard-hdr">
+          <div class="tcard-title">🏷️ Inventario Valorizado (Top 50)</div>
+          <input class="tsearch" placeholder="Buscar..." oninput="searchT('t4b',this.value)">
+        </div>
+        <div class="tbl-wrap"><table id="t4b"></table></div>
+        <div id="pg4b" class="pg"></div>
+      </div>
+    </div>
+  </div>
+
+</main>
+
+<script>
+/* ──────────────────────────────────────────────────────────────
+   CONSTANTS
+────────────────────────────────────────────────────────────── */
+const CSV = {
+  ventas:       'fact_ventas.csv',
+  transacc:     'fact_transacciones.csv',
+  formasPago:   'fact_formas_pago.csv',
+  inventario:   'dim_inventario.csv'
+};
+const PALETTE = ['#145a32','#1e8449','#27ae60','#17a589','#48c9b0','#3498db','#9b59b6','#e67e22','#e74c3c','#f1c40f'];
+const MONTHS  = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+
+/* ──────────────────────────────────────────────────────────────
+   STATE
+────────────────────────────────────────────────────────────── */
+let D  = {};                  // raw data
+let C  = {};                  // computed cache
+let CH = {};                  // Chart instances
+let TB = {};                  // table states  { id: {all:[], filt:[], page:0, pageSize:15, sortCol:'', sortDir:1} }
+let curTab = 0;
+
+/* ──────────────────────────────────────────────────────────────
+   FORMATTERS
+────────────────────────────────────────────────────────────── */
+const n   = v => parseFloat(v) || 0;
+const num = v => Math.round(n(v)).toLocaleString('es-MX');
+const mon = v => '$' + n(v).toLocaleString('es-MX', {minimumFractionDigits:2, maximumFractionDigits:2});
+const pct = v => (n(v) * 100).toFixed(1) + '%';
+const pctDelta = v => {
+  const p = n(v) * 100;
+  return `<span class="${p >= 0 ? 'up' : 'down'}">${p >= 0 ? '▲' : '▼'} ${Math.abs(p).toFixed(1)}%</span>`;
+};
+
+/* ──────────────────────────────────────────────────────────────
+   CSV LOADING
+────────────────────────────────────────────────────────────── */
+function loadCSV(file, cb) {
+  Papa.parse(file, {
+    download: true, header: true, skipEmptyLines: true,
+    complete: r => cb(null, r.data),
+    error: e => cb(e)
+  });
+}
+
+let _loaded = 0;
+function loadAll() {
+  const keys = Object.keys(CSV);
+  const files = Object.values(CSV);
+  files.forEach((f, i) => {
+    loadCSV(f, (err, data) => {
+      if (!err) D[keys[i]] = data;
+      _loaded++;
+      document.getElementById('ldFill').style.width = (_loaded / 4 * 100) + '%';
+      document.getElementById('ldTxt').textContent = `Cargando ${f}…`;
+      if (_loaded === 4) setTimeout(boot, 300);
+    });
+  });
+}
+
+/* ──────────────────────────────────────────────────────────────
+   BOOT
+────────────────────────────────────────────────────────────── */
+function boot() {
+  document.getElementById('loading').style.display = 'none';
+  precompute();
+  populateFilters();
+  goTab(0);
+  // Last update
+  const periods = C.periods;
+  document.getElementById('lastUpd').textContent = 'Datos hasta: ' + (C.lastMesLabel || periods[periods.length-1]);
+}
+
+/* ──────────────────────────────────────────────────────────────
+   PRECOMPUTE
+────────────────────────────────────────────────────────────── */
+function precompute() {
+  const V = D.ventas || [];
+  const T = D.transacc || [];
+  const FP = D.formasPago || [];
+  const INV = D.inventario || [];
+
+  // Periods from ventas
+  const periods = [...new Set(V.map(v => v.periodo))].sort();
+  C.periods    = periods;
+  C.lastPeriod = periods[periods.length - 1];
+  C.prevPeriod = periods[periods.length - 2];
+  C.lastMesLabel = V.find(v => v.periodo === C.lastPeriod)?.mes_label || C.lastPeriod;
+
+  C.ventasAll  = V;
+  C.ventasLast = V.filter(v => v.periodo === C.lastPeriod);
+  C.ventasPrev = V.filter(v => v.periodo === C.prevPeriod);
+
+  // Units KPIs
+  C.udsLast  = C.ventasLast.reduce((s,v) => s + n(v.cant), 0);
+  C.udsPrev  = C.ventasPrev.reduce((s,v) => s + n(v.cant), 0);
+  C.varUds   = C.udsLast - C.udsPrev;
+  C.varPct   = C.udsPrev ? (C.udsLast - C.udsPrev) / C.udsPrev : 0;
+
+  // Distinct products last period
+  C.prodDistintos = new Set(C.ventasLast.map(v => v.clave)).size;
+
+  // Filter options
+  C.macroCats   = [...new Set(V.map(v => v.macro_cat).filter(Boolean))].sort();
+  C.departamentos = [...new Set(V.map(v => v.departamento).filter(Boolean))].sort();
+  C.periodos    = periods;
+
+  // Ventas por mes (for chart)
+  C.ventasPorMes = computeVentasPorMes(V);
+
+  // Top productos
+  C.topProd = computeTopProd(V);
+
+  // Tendencias
+  C.tend = computeTendencias(V);
+
+  // Inventory
+  C.inv = computeInvStats(INV);
+
+  // Transacciones
+  C.tx = computeTxStats(T);
+
+  // Formas de pago
+  C.fp = computeFP(FP);
+
+  // Financiero
+  C.fin = computeFinanciero(V, INV);
+}
+
+function computeVentasPorMes(V) {
+  const order = {};
+  const byMes = {};
+  V.forEach(v => {
+    const k = v.mes_label || v.periodo;
+    if (!byMes[k]) { byMes[k] = { total: 0, byMacro: {}, orden: v.periodo }; }
+    byMes[k].total += n(v.cant);
+    byMes[k].byMacro[v.macro_cat] = (byMes[k].byMacro[v.macro_cat] || 0) + n(v.cant);
+    order[k] = v.periodo;
+  });
+  const labels = Object.keys(byMes).sort((a,b) => order[a] < order[b] ? -1 : 1);
+  return { labels, data: byMes };
+}
+
+function computeTopProd(V) {
+  const m = {};
+  V.forEach(v => {
+    if (!m[v.clave]) m[v.clave] = { clave: v.clave, desc: v.descripcion, dept: v.departamento, macro: v.macro_cat, cant: 0, imp: 0 };
+    m[v.clave].cant += n(v.cant);
+    m[v.clave].imp  += n(v.importe);
+  });
+  return Object.values(m).sort((a,b) => b.cant - a.cant);
+}
+
+function computeTendencias(V) {
+  const last = C.lastPeriod, prev = C.prevPeriod;
+  const cL = {}, cP = {}, info = {};
+  V.forEach(v => {
+    if (!info[v.clave]) info[v.clave] = { clave: v.clave, desc: v.descripcion, dept: v.departamento, macro: v.macro_cat, mesLabel: v.mes_label };
+    if (v.periodo === last) cL[v.clave] = (cL[v.clave] || 0) + n(v.cant);
+    if (v.periodo === prev) cP[v.clave] = (cP[v.clave] || 0) + n(v.cant);
+  });
+  const all = new Set([...Object.keys(cL), ...Object.keys(cP)]);
+  const nuevos = [], subida = [], bajada = [], estables = [];
+  all.forEach(k => {
+    const cl = cL[k] || 0, cp = cP[k] || 0, vari = cl - cp;
+    const row = { ...info[k], cantLast: cl, cantPrev: cp, vari, variPct: cp ? vari/cp : null };
+    if (!cp && cl) nuevos.push(row);
+    else if (vari > 0) subida.push(row);
+    else if (vari < 0) bajada.push(row);
+    else if (cl > 0) estables.push(row);
+  });
+  subida.sort((a,b) => b.vari - a.vari);
+  bajada.sort((a,b) => a.vari - b.vari);
+  nuevos.sort((a,b) => b.cantLast - a.cantLast);
+  return { nuevos, subida, bajada, estables };
+}
+
+function computeInvStats(INV) {
+  const sinStock = INV.filter(i => n(i.existencia) <= 0 && i.estado_producto !== 'Caducado');
+  const caducados = INV.filter(i => i.estado_producto === 'Caducado');
+  const noResurtir = INV.filter(i => i.estado_producto === 'No_Resurtir');
+  const negativo  = INV.filter(i => n(i.existencia) < 0);
+  const urgentes  = INV.filter(i => i.prioridad_compra === 'URGENTE');
+  const alta      = INV.filter(i => i.prioridad_compra === 'ALTA');
+  const sinVenta  = INV.filter(i => i.prioridad_compra === 'SIN_VENTA');
+  const antibios  = INV.filter(i => i.antibiotico === 'SI');
+  const valorTotal = INV.reduce((s,i) => s + n(i.valor_inventario), 0);
+
+  // Alertas por dept
+  const byDept = {};
+  sinStock.concat(urgentes).forEach(i => {
+    const d = i.departamento || 'Sin Depto';
+    byDept[d] = (byDept[d] || 0) + 1;
+  });
+
+  // Prioridades options
+  const priors = [...new Set(INV.map(i => i.prioridad_compra).filter(Boolean))].sort();
+  const depts  = [...new Set(INV.map(i => i.departamento).filter(Boolean))].sort();
+
+  return { all: INV, sinStock, caducados, noResurtir, negativo, urgentes, alta, sinVenta, antibios, valorTotal, byDept, priors, depts };
+}
+
+function computeTxStats(T) {
+  const periods = [...new Set(T.map(t => t.periodo))].sort();
+  const lastP = periods[periods.length - 1];
+  const txLast = T.filter(t => t.periodo === lastP);
+
+  const totalLast = txLast.reduce((s,t) => s + n(t.total), 0);
+  const tickets   = txLast.length;
+  const ticketProm = tickets ? totalLast / tickets : 0;
+  const totalHist = T.reduce((s,t) => s + n(t.total), 0);
+
+  // Top clientes
+  const byCliente = {};
+  T.forEach(t => {
+    const k = `${t.cliente}|||${t.año}`;
+    if (!byCliente[k]) byCliente[k] = { cliente: t.cliente, año: t.año, total: 0, tix: 0 };
+    byCliente[k].total += n(t.total);
+    byCliente[k].tix++;
+  });
+  const top25 = Object.values(byCliente).sort((a,b) => b.total - a.total);
+  const top2025 = top25.filter(c => String(c.año) === '2025');
+  const top2026 = top25.filter(c => String(c.año) === '2026');
+
+  // Monthly by año
+  const monthly = {};
+  T.forEach(t => {
+    const yr = String(t.año), m = parseInt(t.num_mes) - 1;
+    if (!monthly[yr]) monthly[yr] = { monto: Array(12).fill(0), tix: Array(12).fill(0) };
+    if (m >= 0 && m < 12) {
+      monthly[yr].monto[m] += n(t.total);
+      monthly[yr].tix[m]++;
+    }
+  });
+
+  const cajas = [...new Set(T.map(t => t.caja).filter(Boolean))].sort();
+  const users  = [...new Set(T.map(t => t.usuario).filter(Boolean))].sort();
+  const periodosTx = periods;
+
+  return { all: T, lastP, totalLast, tickets, ticketProm, totalHist, top2025, top2026, monthly, cajas, users, periodosTx };
+}
+
+function computeFP(FP) {
+  const periods = [...new Set(FP.map(f => f.periodo))].sort();
+  const formas  = [...new Set(FP.map(f => f.forma_pago))];
+  const byPF = {};
+  FP.forEach(f => {
+    if (!byPF[f.periodo]) byPF[f.periodo] = {};
+    byPF[f.periodo][f.forma_pago] = n(f.importe);
+  });
+  return { periods, formas, byPF };
+}
+
+function computeFinanciero(V, INV) {
+  const totalLast = C.ventasLast.reduce((s,v) => s + n(v.importe), 0);
+  const totalHist = V.reduce((s,v) => s + n(v.importe), 0);
+  const valorInv  = INV.reduce((s,i) => s + n(i.valor_inventario), 0);
+
+  const macroCatImp = {}, macroCatCant = {};
+  V.forEach(v => {
+    macroCatImp[v.macro_cat]  = (macroCatImp[v.macro_cat] || 0) + n(v.importe);
+    macroCatCant[v.macro_cat] = (macroCatCant[v.macro_cat] || 0) + n(v.cant);
+  });
+
+  const byDept = {};
+  V.forEach(v => {
+    if (!byDept[v.departamento]) byDept[v.departamento] = { dept: v.departamento, cant: 0, imp: 0 };
+    byDept[v.departamento].cant += n(v.cant);
+    byDept[v.departamento].imp  += n(v.importe);
+  });
+  const deptArr = Object.values(byDept).sort((a,b) => b.imp - a.imp);
+
+  const byProd = {};
+  V.forEach(v => {
+    if (!byProd[v.clave]) byProd[v.clave] = { clave: v.clave, desc: v.descripcion, dept: v.departamento, macro: v.macro_cat, cant: 0, imp: 0 };
+    byProd[v.clave].cant += n(v.cant);
+    byProd[v.clave].imp  += n(v.importe);
+  });
+  const top20imp = Object.values(byProd).sort((a,b) => b.imp - a.imp).slice(0,20);
+
+  const invVal = [...INV].filter(i => n(i.valor_inventario) > 0).sort((a,b) => n(b.valor_inventario) - n(a.valor_inventario));
+
+  return { totalLast, totalHist, valorInv, macroCatImp, macroCatCant, deptArr, top20imp, invVal };
+}
+
+/* ──────────────────────────────────────────────────────────────
+   FILTER POPULATION
+────────────────────────────────────────────────────────────── */
+function populateFilters() {
+  // Tab 0
+  fillSelect('f0-mes',   C.periods.map(p => ({ v:p, l: D.ventas.find(v=>v.periodo===p)?.mes_label || p })));
+  fillSelect('f0-macro', C.macroCats);
+  fillSelect('f0-dept',  C.departamentos);
+
+  // Tab 1
+  fillSelect('f1-prior', C.inv.priors);
+  fillSelect('f1-dept',  C.inv.depts);
+
+  // Tab 2
+  fillSelect('f2-macro', C.macroCats);
+  fillSelect('f2-dept',  C.departamentos);
+
+  // Tab 3
+  fillSelect('f3-mes',  C.tx.periodosTx.map(p => ({ v:p, l: D.transacc.find(t=>t.periodo===p)?.mes_label || p })));
+  fillSelect('f3-caja', C.tx.cajas);
+  fillSelect('f3-user', C.tx.users);
+
+  // Tab 4
+  fillSelect('f4-mes',   C.periods.map(p => ({ v:p, l: D.ventas.find(v=>v.periodo===p)?.mes_label || p })));
+  fillSelect('f4-macro', C.macroCats);
+  fillSelect('f4-dept',  C.departamentos);
+}
+
+function fillSelect(id, opts) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const base = el.innerHTML.split('</option>')[0] + '</option>'; // keep first option
+  el.innerHTML = base + opts.map(o => {
+    if (typeof o === 'object') return `<option value="${o.v}">${o.l}</option>`;
+    return `<option value="${o}">${o}</option>`;
+  }).join('');
+}
+
+/* ──────────────────────────────────────────────────────────────
+   TAB SWITCHING
+────────────────────────────────────────────────────────────── */
+function goTab(n) {
+  curTab = n;
+  document.querySelectorAll('.tab-panel').forEach((p,i) => p.classList.toggle('on', i === n));
+  document.querySelectorAll('.nbtn').forEach((b,i) => b.classList.toggle('on', i === n));
+  const fns = [r0, r1, r2, r3, r4];
+  fns[n]?.();
+}
+
+/* ──────────────────────────────────────────────────────────────
+   CHART HELPERS
+────────────────────────────────────────────────────────────── */
+function mkChart(id, cfg) {
+  if (CH[id]) CH[id].destroy();
+  const ctx = document.getElementById(id);
+  if (!ctx) return;
+  CH[id] = new Chart(ctx, cfg);
+}
+
+const chartDefaults = {
+  plugins: { legend: { labels: { font: { size: 11 }, boxWidth: 12 } } },
+  scales: {
+    x: { grid: { color: '#f0f5f0' }, ticks: { font: { size: 10 } } },
+    y: { grid: { color: '#f0f5f0' }, ticks: { font: { size: 10 } } }
+  }
+};
+
+/* ──────────────────────────────────────────────────────────────
+   TABLE HELPERS
+────────────────────────────────────────────────────────────── */
+function initTable(id, data, cols, pgSize = 15) {
+  TB[id] = { all: data, filt: [...data], page: 0, pageSize: pgSize, sortCol: '', sortDir: 1, cols };
+  renderTable(id);
+}
+
+function renderTable(id) {
+  const s = TB[id]; if (!s) return;
+  const el = document.getElementById(id); if (!el) return;
+  const pg = document.getElementById('pg' + id.replace('t',''));
+
+  const start = s.page * s.pageSize;
+  const slice = s.filt.slice(start, start + s.pageSize);
+
+  // Header
+  const th = s.cols.map(c => `<th onclick="sortT('${id}','${c.k}')" title="Ordenar">${c.h} ${s.sortCol===c.k ? (s.sortDir>0?'▲':'▼') : ''}</th>`).join('');
+  // Rows
+  const tr = slice.map((row, ri) => {
+    const cells = s.cols.map(c => {
+      let v = row[c.k] ?? '';
+      if (c.fmt) v = c.fmt(v, row);
+      return `<td class="${c.cls || ''}">${v}</td>`;
+    }).join('');
+    return `<tr>${cells}</tr>`;
+  }).join('') || `<tr><td colspan="${s.cols.length}" style="text-align:center;color:var(--muted);padding:20px">Sin resultados</td></tr>`;
+
+  el.innerHTML = `<thead><tr>${th}</tr></thead><tbody>${tr}</tbody>`;
+
+  // Pagination
+  if (!pg) return;
+  const total = s.filt.length;
+  const pages = Math.ceil(total / s.pageSize);
+  const info  = `${Math.min(start+1,total)}–${Math.min(start+s.pageSize,total)} de ${num(total)}`;
+
+  let btns = `<button class="pbtn" onclick="pageT('${id}',-1)" ${s.page===0?'disabled':''}>‹</button>`;
+  const range = Math.min(5, pages);
+  let from = Math.max(0, Math.min(s.page - 2, pages - range));
+  for (let i = from; i < from + range && i < pages; i++) {
+    btns += `<button class="pbtn ${i===s.page?'on':''}" onclick="gotoT('${id}',${i})">${i+1}</button>`;
+  }
+  btns += `<button class="pbtn" onclick="pageT('${id}',1)" ${s.page>=pages-1?'disabled':''}>›</button>`;
+
+  pg.innerHTML = `<span class="pg-info">${info}</span><div class="pg-btns">${btns}</div>`;
+}
+
+function searchT(id, q) {
+  const s = TB[id]; if (!s) return;
+  const lq = q.toLowerCase();
+  s.filt = lq ? s.all.filter(r => Object.values(r).some(v => String(v).toLowerCase().includes(lq))) : [...s.all];
+  s.page = 0;
+  renderTable(id);
+}
+
+function sortT(id, col) {
+  const s = TB[id]; if (!s) return;
+  s.sortDir = s.sortCol === col ? -s.sortDir : 1;
+  s.sortCol = col;
+  s.filt.sort((a,b) => {
+    const av = isNaN(a[col]) ? String(a[col]||'').toLowerCase() : n(a[col]);
+    const bv = isNaN(b[col]) ? String(b[col]||'').toLowerCase() : n(b[col]);
+    return av < bv ? -s.sortDir : av > bv ? s.sortDir : 0;
+  });
+  renderTable(id);
+}
+
+function pageT(id, dir) { const s = TB[id]; s.page = Math.max(0, s.page + dir); renderTable(id); }
+function gotoT(id, pg)  { const s = TB[id]; s.page = pg; renderTable(id); }
+
+/* ──────────────────────────────────────────────────────────────
+   KPI HELPER
+────────────────────────────────────────────────────────────── */
+function kpiHTML(items) {
+  return items.map(k => `
+    <div class="kpi ${k.cls||''}">
+      <div class="kpi-lbl">${k.lbl}</div>
+      <div class="kpi-val">${k.val}</div>
+      ${k.sub ? `<div class="kpi-sub">${k.sub}</div>` : ''}
+    </div>`).join('');
+}
+
+/* ──────────────────────────────────────────────────────────────
+   INSIGHT HELPER
+────────────────────────────────────────────────────────────── */
+function insHTML(items) {
+  return items.map(i => `
+    <div class="ins-item"><strong>${i.lbl}</strong>${i.val}</div>
+  `).join('');
+}
+
+/* ──────────────────────────────────────────────────────────────
+   TAB 0 — RESUMEN
+────────────────────────────────────────────────────────────── */
+function r0() {
+  const fMes   = document.getElementById('f0-mes')?.value   || '';
+  const fMacro = document.getElementById('f0-macro')?.value || '';
+  const fDept  = document.getElementById('f0-dept')?.value  || '';
+
+  let V = D.ventas || [];
+  if (fMes)   V = V.filter(v => v.periodo   === fMes);
+  if (fMacro) V = V.filter(v => v.macro_cat === fMacro);
+  if (fDept)  V = V.filter(v => v.departamento === fDept);
+
+  // Determine last 2 periods from filtered
+  const periods = [...new Set(V.map(v => v.periodo))].sort();
+  const lastP = fMes || periods[periods.length - 1];
+  const prevP = periods[periods.length - 2];
+
+  const vLast = V.filter(v => v.periodo === lastP);
+  const vPrev = V.filter(v => v.periodo === prevP);
+
+  const uLast = vLast.reduce((s,v) => s + n(v.cant), 0);
+  const uPrev = vPrev.reduce((s,v) => s + n(v.cant), 0);
+  const vPct  = uPrev ? (uLast - uPrev) / uPrev : 0;
+  const iLast = vLast.reduce((s,v) => s + n(v.importe), 0);
+  const prodD = new Set(vLast.map(v => v.clave)).size;
+
+  // KPIs
+  document.getElementById('kpi0').innerHTML = kpiHTML([
+    { lbl: `Unidades (${C.lastMesLabel})`, val: num(uLast), sub: `${uPrev ? pctDelta(vPct) : '—'} vs mes anterior`, cls: '' },
+    { lbl: 'Variación uds', val: (uLast - uPrev >= 0 ? '+' : '') + num(uLast - uPrev), sub: `Prev: ${num(uPrev)} uds`, cls: uLast >= uPrev ? '' : 'red' },
+    { lbl: 'Productos distintos', val: num(prodD), sub: 'SKUs con venta', cls: 'teal' },
+    { lbl: 'Facturado último mes', val: mon(iLast), sub: 'importe total', cls: 'orange' },
+    { lbl: 'Stock urgente', val: num(C.inv.urgentes.length), sub: 'productos URGENTE', cls: 'red' },
+  ]);
+
+  // Insights
+  const macroCnt = {};
+  vLast.forEach(v => macroCnt[v.macro_cat] = (macroCnt[v.macro_cat] || 0) + n(v.cant));
+  const topMacro = Object.entries(macroCnt).sort((a,b) => b[1]-a[1])[0];
+  const topProd  = computeTopProd(vLast)[0];
+  document.getElementById('ins0').innerHTML = insHTML([
+    { lbl: 'Categoría líder', val: topMacro ? `${topMacro[0]} — ${num(topMacro[1])} uds (${pct(topMacro[1]/uLast)})` : '—' },
+    { lbl: 'Producto #1', val: topProd ? `${topProd.desc?.substring(0,40)} — ${num(topProd.cant)} uds` : '—' },
+    { lbl: 'Ticket importe prom', val: `${mon(iLast / (new Set(vLast.map(v=>v.fecha)).size || 1))} / día` },
+    { lbl: 'Períodos cargados', val: `${C.periods.length} meses de historial` },
+  ]);
+
+  // Chart — ventas por mes (total units, all filters)
+  const vmData = computeVentasPorMes(fMacro || fDept || fMes ? V.concat(D.ventas.filter(v => fMes ? v.periodo!==fMes : false)) : D.ventas);
+  const allV = fMacro || fDept ? computeVentasPorMes(D.ventas.filter(v => (fMacro?v.macro_cat===fMacro:true)&&(fDept?v.departamento===fDept:true))) : computeVentasPorMes(D.ventas);
+  mkChart('ch0-mes', {
+    type: 'bar',
+    data: {
+      labels: allV.labels,
+      datasets: [{
+        label: 'Unidades', data: allV.labels.map(l => allV.data[l].total),
+        backgroundColor: allV.labels.map((l,i) => l === C.lastMesLabel ? '#1e8449' : '#a9d6b5'),
+        borderRadius: 4
+      }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } }, scales: {
+      x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 45 } },
+      y: { grid: { color: '#f0f5f0' }, ticks: { font: { size: 10 } } }
+    }}
+  });
+
+  // Chart — donut macro cat
+  const macroCntImp = {};
+  vLast.forEach(v => macroCntImp[v.macro_cat] = (macroCntImp[v.macro_cat] || 0) + n(v.cant));
+  const mLabels = Object.keys(macroCntImp).sort((a,b) => macroCntImp[b]-macroCntImp[a]);
+  mkChart('ch0-donut', {
+    type: 'doughnut',
+    data: { labels: mLabels, datasets: [{ data: mLabels.map(l => macroCntImp[l]), backgroundColor: PALETTE, borderWidth: 2, borderColor: '#fff' }] },
+    options: { responsive: true, cutout: '58%', plugins: { legend: { position: 'right', labels: { font: { size: 10 }, boxWidth: 10, padding: 6 } } } }
+  });
+
+  // Table — top productos
+  const topData = computeTopProd(V);
+  initTable('t0', topData, [
+    { k: 'desc',  h: 'Descripción' },
+    { k: 'dept',  h: 'Departamento' },
+    { k: 'macro', h: 'Macro Cat.' },
+    { k: 'cant',  h: 'Uds', cls: 'num', fmt: v => num(v) },
+    { k: 'imp',   h: 'Importe', cls: 'num', fmt: v => mon(v) },
+  ], 15);
+}
+
+function reset0() {
+  ['f0-mes','f0-macro','f0-dept'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  r0();
+}
+
+/* ──────────────────────────────────────────────────────────────
+   TAB 1 — ALERTAS
+────────────────────────────────────────────────────────────── */
+function r1() {
+  const fPrior = document.getElementById('f1-prior')?.value || '';
+  const fDept  = document.getElementById('f1-dept')?.value  || '';
+  const fAnti  = document.getElementById('f1-anti')?.value  || '';
+
+  let INV = D.inventario || [];
+  if (fPrior) INV = INV.filter(i => i.prioridad_compra === fPrior);
+  if (fDept)  INV = INV.filter(i => i.departamento    === fDept);
+  if (fAnti)  INV = INV.filter(i => i.antibiotico     === fAnti);
+
+  const urgentes  = INV.filter(i => i.prioridad_compra === 'URGENTE').length;
+  const alta      = INV.filter(i => i.prioridad_compra === 'ALTA').length;
+  const sinVenta  = INV.filter(i => i.prioridad_compra === 'SIN_VENTA').length;
+  const caducados = INV.filter(i => i.estado_producto  === 'Caducado').length;
+  const noResurtir= INV.filter(i => i.estado_producto  === 'No_Resurtir').length;
+  const negativo  = INV.filter(i => n(i.existencia) < 0).length;
+  const sinStock  = INV.filter(i => n(i.existencia) <= 0).length;
+
+  document.getElementById('kpi1').innerHTML = kpiHTML([
+    { lbl: 'URGENTE',    val: num(urgentes),   sub: 'sin stock + vol ≥ 5 uds', cls: 'red' },
+    { lbl: 'ALTA',       val: num(alta),        sub: 'sin stock + vol 1-4 uds', cls: 'orange' },
+    { lbl: 'SIN VENTA',  val: num(sinVenta),    sub: 'sin movimiento', cls: 'yellow' },
+    { lbl: 'Caducados',  val: num(caducados),   sub: 'a eliminar del catálogo', cls: 'red' },
+    { lbl: 'No resurtir',val: num(noResurtir),  sub: 'descontinuados', cls: 'orange' },
+    { lbl: 'Sin stock',  val: num(sinStock),    sub: 'existencia ≤ 0', cls: '' },
+    { lbl: 'Existencia negativa', val: num(negativo), sub: 'requieren ajuste', cls: 'red' },
+  ]);
+
+  // Chart — sin stock por dept
+  const byDept = {};
+  INV.filter(i => n(i.existencia) <= 0).forEach(i => {
+    const d = i.departamento || 'Sin Depto';
+    byDept[d] = (byDept[d] || 0) + 1;
+  });
+  const dSort = Object.entries(byDept).sort((a,b) => b[1]-a[1]).slice(0,15);
+  mkChart('ch1-dept', {
+    type: 'bar',
+    data: {
+      labels: dSort.map(d => d[0]),
+      datasets: [{ label: 'Productos sin stock', data: dSort.map(d => d[1]), backgroundColor: '#c0392b', borderRadius: 4 }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } }, scales: {
+      x: { grid: { display: false }, ticks: { font: { size: 9 }, maxRotation: 40 } },
+      y: { grid: { color: '#f0f5f0' }, ticks: { font: { size: 10 } } }
+    }}
+  });
+
+  // Table — alertas principales
+  const alertasData = INV.filter(i => i.prioridad_compra === 'URGENTE' || i.prioridad_compra === 'ALTA')
+    .sort((a,b) => {
+      const o = { URGENTE: 0, ALTA: 1 };
+      return (o[a.prioridad_compra]||9) - (o[b.prioridad_compra]||9);
+    });
+  initTable('t1', alertasData, [
+    { k: 'descripcion',     h: 'Descripción' },
+    { k: 'departamento',    h: 'Departamento' },
+    { k: 'prioridad_compra',h: 'Prioridad', fmt: v => {
+      const cls = { URGENTE: 'b-red', ALTA: 'b-orange', SIN_VENTA: 'b-gray' };
+      return `<span class="badge ${cls[v]||'b-gray'}">${v}</span>`;
+    }},
+    { k: 'existencia',      h: 'Existencia', cls: 'num', fmt: v => num(v) },
+    { k: 'total_historico', h: 'Hist. Total', cls: 'num', fmt: v => num(v) },
+    { k: 'prom_mensual',    h: 'Prom. Mens.', cls: 'num', fmt: v => parseFloat(v).toFixed(1) },
+    { k: 'antibiotico',     h: 'Antibiótico', fmt: v => v === 'SI' ? '<span class="badge b-red">SÍ</span>' : '<span class="badge b-gray">No</span>' },
+  ], 15);
+
+  // Table — antibióticos
+  const antibioData = INV.filter(i => i.antibiotico === 'SI')
+    .sort((a,b) => n(b.total_historico) - n(a.total_historico));
+  initTable('t1b', antibioData, [
+    { k: 'clave',           h: 'Clave', fmt: v => `<small>${v}</small>` },
+    { k: 'descripcion',     h: 'Descripción' },
+    { k: 'prioridad_compra',h: 'Prioridad', fmt: v => {
+      const cls = { URGENTE: 'b-red', ALTA: 'b-orange', SIN_VENTA: 'b-gray' };
+      return `<span class="badge ${cls[v]||'b-gray'}">${v||'—'}</span>`;
+    }},
+    { k: 'existencia',      h: 'Exist.', cls: 'num', fmt: v => num(v) },
+    { k: 'total_historico', h: 'Total hist.', cls: 'num', fmt: v => num(v) },
+  ], 10);
+
+  // Table — catálogo a depurar
+  const depurarData = INV.filter(i => i.estado_producto === 'Caducado' || i.estado_producto === 'No_Resurtir')
+    .sort((a,b) => a.estado_producto.localeCompare(b.estado_producto));
+  initTable('t1c', depurarData, [
+    { k: 'clave',          h: 'Clave', fmt: v => `<small>${v}</small>` },
+    { k: 'descripcion',    h: 'Descripción' },
+    { k: 'estado_producto',h: 'Estado', fmt: v => `<span class="badge ${v==='Caducado'?'b-red':'b-gray'}">${v}</span>` },
+    { k: 'antibiotico',    h: 'Antibiótico', fmt: v => v === 'SI' ? '<span class="badge b-red">SÍ</span>' : 'No' },
+    { k: 'existencia',     h: 'Exist.', cls: 'num', fmt: v => num(v) },
+  ], 10);
+}
+
+function reset1() {
+  ['f1-prior','f1-dept','f1-anti'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  r1();
+}
+
+/* ──────────────────────────────────────────────────────────────
+   TAB 2 — TENDENCIAS
+────────────────────────────────────────────────────────────── */
+function r2() {
+  const fMacro = document.getElementById('f2-macro')?.value || '';
+  const fDept  = document.getElementById('f2-dept')?.value  || '';
+
+  let tend = C.tend;
+
+  // Re-compute if filters active
+  if (fMacro || fDept) {
+    const filtered = D.ventas.filter(v =>
+      (!fMacro || v.macro_cat === fMacro) &&
+      (!fDept  || v.departamento === fDept)
+    );
+    tend = computeTendencias(filtered);
+  }
+
+  const { nuevos, subida, bajada, estables } = tend;
+
+  document.getElementById('kpi2').innerHTML = kpiHTML([
+    { lbl: 'Productos Nuevos',   val: num(nuevos.length),   sub: 'primer vez este mes', cls: 'teal' },
+    { lbl: 'Con Subida',         val: num(subida.length),   sub: '▲ vs mes anterior',   cls: '' },
+    { lbl: 'Con Bajada',         val: num(bajada.length),   sub: '▼ vs mes anterior',   cls: 'red' },
+    { lbl: 'Estables',           val: num(estables.length), sub: 'sin cambio',           cls: 'yellow' },
+  ]);
+
+  document.getElementById('ins2').innerHTML = insHTML([
+    { lbl: 'Mayor subida', val: subida[0] ? `${subida[0].desc?.substring(0,35)} +${num(subida[0].vari)} uds` : '—' },
+    { lbl: 'Mayor caída',  val: bajada[0] ? `${bajada[0].desc?.substring(0,35)} ${num(bajada[0].vari)} uds` : '—' },
+    { lbl: 'Nuevo con más uds', val: nuevos[0] ? `${nuevos[0].desc?.substring(0,35)} — ${num(nuevos[0].cantLast)} uds` : '—' },
+    { lbl: 'Ratio salud catálogo', val: subida.length + bajada.length ? `${((subida.length/(subida.length+bajada.length))*100).toFixed(0)}% de SKUs en subida` : '—' },
+  ]);
+
+  // Chart subida
+  const top10up = subida.slice(0,10);
+  mkChart('ch2-up', {
+    type: 'bar',
+    data: {
+      labels: top10up.map(p => trunc(p.desc, 28)),
+      datasets: [{ label: 'Δ Uds', data: top10up.map(p => p.vari), backgroundColor: '#1e8449', borderRadius: 3 }]
+    },
+    options: { indexAxis: 'y', responsive: true, plugins: { legend: { display: false } }, scales: {
+      x: { grid: { color: '#f0f5f0' }, ticks: { font: { size: 9 } } },
+      y: { grid: { display: false }, ticks: { font: { size: 9 } } }
+    }}
+  });
+
+  // Chart bajada
+  const top10dn = bajada.slice(0,10);
+  mkChart('ch2-dn', {
+    type: 'bar',
+    data: {
+      labels: top10dn.map(p => trunc(p.desc, 28)),
+      datasets: [{ label: 'Δ Uds', data: top10dn.map(p => p.vari), backgroundColor: '#c0392b', borderRadius: 3 }]
+    },
+    options: { indexAxis: 'y', responsive: true, plugins: { legend: { display: false } }, scales: {
+      x: { grid: { color: '#f0f5f0' }, ticks: { font: { size: 9 } } },
+      y: { grid: { display: false }, ticks: { font: { size: 9 } } }
+    }}
+  });
+
+  // Table nuevos
+  initTable('t2a', nuevos, [
+    { k: 'desc',     h: 'Descripción' },
+    { k: 'dept',     h: 'Depto.' },
+    { k: 'macro',    h: 'Macro Cat.' },
+    { k: 'cantLast', h: 'Uds', cls: 'num', fmt: v => num(v) },
+  ], 10);
+
+  // Table bajada
+  initTable('t2b', bajada, [
+    { k: 'desc',    h: 'Descripción' },
+    { k: 'macro',   h: 'Macro Cat.' },
+    { k: 'cantLast',h: 'Uds act.', cls: 'num', fmt: v => num(v) },
+    { k: 'cantPrev',h: 'Uds ant.', cls: 'num', fmt: v => num(v) },
+    { k: 'vari',    h: 'Δ Uds', cls: 'num', fmt: v => `<span class="${n(v)>=0?'up':'down'}">${n(v)>=0?'+':''}${num(v)}</span>` },
+  ], 10);
+}
+
+function reset2() {
+  ['f2-macro','f2-dept'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  r2();
+}
+
+/* ──────────────────────────────────────────────────────────────
+   TAB 3 — TRANSACCIONES
+────────────────────────────────────────────────────────────── */
+function r3() {
+  const fMes  = document.getElementById('f3-mes')?.value  || '';
+  const fCaja = document.getElementById('f3-caja')?.value || '';
+  const fUser = document.getElementById('f3-user')?.value || '';
+
+  let TX = D.transacc || [];
+  if (fMes)  TX = TX.filter(t => t.periodo === fMes);
+  if (fCaja) TX = TX.filter(t => t.caja    === fCaja);
+  if (fUser) TX = TX.filter(t => t.usuario === fUser);
+
+  const totalFact = TX.reduce((s,t) => s + n(t.total), 0);
+  const tickets   = TX.length;
+  const tickProm  = tickets ? totalFact / tickets : 0;
+  const totalHist = D.transacc.reduce((s,t) => s + n(t.total), 0);
+
+  document.getElementById('kpi3').innerHTML = kpiHTML([
+    { lbl: fMes ? 'Facturado (filtro)' : `Facturado (${C.lastMesLabel})`, val: mon(fMes ? totalFact : C.tx.totalLast), sub: 'período seleccionado', cls: '' },
+    { lbl: 'Tickets emitidos', val: num(fMes ? tickets : C.tx.tickets), sub: 'transacciones', cls: 'teal' },
+    { lbl: 'Ticket promedio', val: mon(fMes ? tickProm : C.tx.ticketProm), sub: 'por transacción', cls: 'orange' },
+    { lbl: 'Total histórico', val: mon(totalHist), sub: 'acumulado todos los meses', cls: '' },
+  ]);
+
+  document.getElementById('ins3').innerHTML = insHTML([
+    { lbl: 'Cliente top 2025', val: C.tx.top2025[0]?.cliente ? `${C.tx.top2025[0].cliente.substring(0,30)} — ${mon(C.tx.top2025[0].total)}` : '—' },
+    { lbl: 'Cliente top 2026', val: C.tx.top2026[0]?.cliente ? `${C.tx.top2026[0].cliente.substring(0,30)} — ${mon(C.tx.top2026[0].total)}` : '—' },
+    { lbl: 'Mes más alto (2025)', val: (() => { const m=C.tx.monthly['2025']; if(!m) return '—'; const mx=Math.max(...m.monto); const i=m.monto.indexOf(mx); return `${MONTHS[i]} 2025 — ${mon(mx)}`; })() },
+    { lbl: 'Cajas activas', val: C.tx.cajas.join(', ') },
+  ]);
+
+  // Chart — monto mensual 2025 vs 2026
+  const m25 = C.tx.monthly['2025']?.monto || Array(12).fill(0);
+  const m26 = C.tx.monthly['2026']?.monto || Array(12).fill(0);
+  mkChart('ch3-monto', {
+    type: 'line',
+    data: {
+      labels: MONTHS,
+      datasets: [
+        { label: '2025', data: m25, borderColor: '#1e8449', backgroundColor: 'rgba(30,132,73,.1)', tension: .35, fill: true, pointRadius: 3 },
+        { label: '2026', data: m26, borderColor: '#48c9b0', backgroundColor: 'rgba(72,201,176,.1)', tension: .35, fill: true, pointRadius: 3 },
+      ]
+    },
+    options: { responsive: true, plugins: { legend: { labels: { font: { size: 11 } } } }, scales: {
+      x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+      y: { grid: { color: '#f0f5f0' }, ticks: { font: { size: 10 }, callback: v => mon(v) } }
+    }}
+  });
+
+  // Chart — tickets 2025 vs 2026
+  const t25 = C.tx.monthly['2025']?.tix || Array(12).fill(0);
+  const t26 = C.tx.monthly['2026']?.tix || Array(12).fill(0);
+  mkChart('ch3-tix', {
+    type: 'line',
+    data: {
+      labels: MONTHS,
+      datasets: [
+        { label: '2025', data: t25, borderColor: '#1e8449', backgroundColor: 'rgba(30,132,73,.1)', tension: .35, fill: true, pointRadius: 3 },
+        { label: '2026', data: t26, borderColor: '#48c9b0', backgroundColor: 'rgba(72,201,176,.1)', tension: .35, fill: true, pointRadius: 3 },
+      ]
+    },
+    options: { responsive: true, plugins: { legend: { labels: { font: { size: 11 } } } }, scales: {
+      x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+      y: { grid: { color: '#f0f5f0' }, ticks: { font: { size: 10 } } }
+    }}
+  });
+
+  // Chart — formas de pago
+  const { periods, formas, byPF } = C.fp;
+  const fp_colors = { 'Efectivo': '#1e8449', 'Tarjeta': '#17a589', 'Transferencia': '#48c9b0' };
+  mkChart('ch3-pago', {
+    type: 'bar',
+    data: {
+      labels: periods,
+      datasets: formas.map(f => ({
+        label: f, data: periods.map(p => byPF[p]?.[f] || 0),
+        backgroundColor: fp_colors[f] || '#888', stack: 'pago', borderRadius: 2
+      }))
+    },
+    options: { responsive: true, plugins: { legend: { labels: { font: { size: 11 } } } }, scales: {
+      x: { stacked: true, grid: { display: false }, ticks: { font: { size: 8 }, maxRotation: 40 } },
+      y: { stacked: true, grid: { color: '#f0f5f0' }, ticks: { font: { size: 10 }, callback: v => mon(v) } }
+    }}
+  });
+
+  // Top clientes
+  initTable('t3a', C.tx.top2025.slice(0,50), [
+    { k: 'cliente', h: 'Cliente' },
+    { k: 'tix',    h: 'Tickets', cls: 'num', fmt: v => num(v) },
+    { k: 'total',  h: 'Total', cls: 'num', fmt: v => mon(v) },
+  ], 10);
+
+  initTable('t3b', C.tx.top2026.slice(0,50), [
+    { k: 'cliente', h: 'Cliente' },
+    { k: 'tix',    h: 'Tickets', cls: 'num', fmt: v => num(v) },
+    { k: 'total',  h: 'Total', cls: 'num', fmt: v => mon(v) },
+  ], 10);
+}
+
+function reset3() {
+  ['f3-mes','f3-caja','f3-user'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  r3();
+}
+
+/* ──────────────────────────────────────────────────────────────
+   TAB 4 — FINANCIERO
+────────────────────────────────────────────────────────────── */
+function r4() {
+  const fMes   = document.getElementById('f4-mes')?.value   || '';
+  const fMacro = document.getElementById('f4-macro')?.value || '';
+  const fDept  = document.getElementById('f4-dept')?.value  || '';
+
+  let V = D.ventas || [];
+  if (fMes)   V = V.filter(v => v.periodo      === fMes);
+  if (fMacro) V = V.filter(v => v.macro_cat    === fMacro);
+  if (fDept)  V = V.filter(v => v.departamento === fDept);
+
+  const totalFact = V.reduce((s,v) => s + n(v.importe), 0);
+  const totalHist = D.ventas.reduce((s,v) => s + n(v.importe), 0);
+  const valorInv  = C.fin.valorInv;
+
+  document.getElementById('kpi4').innerHTML = kpiHTML([
+    { lbl: fMes ? 'Facturado (filtro)' : `Facturado ${C.lastMesLabel}`, val: mon(fMes?totalFact:C.fin.totalLast), sub: '', cls: '' },
+    { lbl: 'Importe histórico total', val: mon(totalHist), sub: 'todos los períodos', cls: 'teal' },
+    { lbl: 'Valor actual inventario', val: mon(valorInv), sub: 'a precio de venta', cls: 'orange' },
+    { lbl: 'SKUs con existencia', val: num(D.inventario.filter(i=>n(i.existencia)>0).length), sub: 'en inventario activo', cls: '' },
+  ]);
+
+  // Macro cat importe
+  const macroImp = {};
+  V.forEach(v => macroImp[v.macro_cat] = (macroImp[v.macro_cat] || 0) + n(v.importe));
+  const mSort = Object.entries(macroImp).sort((a,b) => b[1]-a[1]);
+
+  mkChart('ch4-macro', {
+    type: 'bar',
+    data: {
+      labels: mSort.map(m=>m[0]),
+      datasets: [{ label: 'Importe $', data: mSort.map(m=>m[1]), backgroundColor: PALETTE, borderRadius: 4 }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } }, scales: {
+      x: { grid: { display: false }, ticks: { font: { size: 10 } } },
+      y: { grid: { color: '#f0f5f0' }, ticks: { font: { size: 9 }, callback: v => mon(v) } }
+    }}
+  });
+
+  mkChart('ch4-pie', {
+    type: 'doughnut',
+    data: { labels: mSort.map(m=>m[0]), datasets: [{ data: mSort.map(m=>m[1]), backgroundColor: PALETTE, borderWidth: 2, borderColor: '#fff' }] },
+    options: { responsive: true, cutout: '55%', plugins: { legend: { position: 'right', labels: { font: { size: 10 }, boxWidth: 10, padding: 6 } } } }
+  });
+
+  // Top 20 por importe
+  const prodImp = {};
+  V.forEach(v => {
+    if (!prodImp[v.clave]) prodImp[v.clave] = { desc: v.descripcion, imp: 0, cant: 0 };
+    prodImp[v.clave].imp  += n(v.importe);
+    prodImp[v.clave].cant += n(v.cant);
+  });
+  const top20 = Object.values(prodImp).sort((a,b) => b.imp - a.imp).slice(0,20);
+  mkChart('ch4-top20', {
+    type: 'bar',
+    data: {
+      labels: top20.map(p => trunc(p.desc, 25)),
+      datasets: [{ label: 'Importe $', data: top20.map(p => p.imp), backgroundColor: '#1e8449', borderRadius: 3 }]
+    },
+    options: { indexAxis: 'y', responsive: true, plugins: { legend: { display: false } }, scales: {
+      x: { grid: { color: '#f0f5f0' }, ticks: { font: { size: 9 }, callback: v => mon(v) } },
+      y: { grid: { display: false }, ticks: { font: { size: 8 } } }
+    }}
+  });
+
+  // Table — por departamento
+  const deptArr = {};
+  V.forEach(v => {
+    if (!deptArr[v.departamento]) deptArr[v.departamento] = { dept: v.departamento, cant: 0, imp: 0 };
+    deptArr[v.departamento].cant += n(v.cant);
+    deptArr[v.departamento].imp  += n(v.importe);
+  });
+  const dSorted = Object.values(deptArr).sort((a,b) => b.imp - a.imp);
+  const totalImpAll = dSorted.reduce((s,d) => s + d.imp, 0);
+  const t4aTbl = document.getElementById('t4a');
+  if (t4aTbl) {
+    const rows = dSorted.map((d,i) => {
+      const share = totalImpAll ? d.imp / totalImpAll : 0;
+      return `<tr>
+        <td class="rank">${i+1}</td>
+        <td>${d.dept}</td>
+        <td class="num">${num(d.cant)}</td>
+        <td class="num">${mon(d.imp)}</td>
+        <td>
+          <div style="background:#f0f5f0;border-radius:4px;height:8px;width:100%;overflow:hidden">
+            <div style="background:var(--green-main);height:100%;width:${(share*100).toFixed(1)}%;border-radius:4px"></div>
+          </div>
+          <small style="font-size:9px;color:var(--muted)">${(share*100).toFixed(1)}%</small>
+        </td>
+      </tr>`;
+    }).join('');
+    t4aTbl.innerHTML = `<thead><tr>
+      <th>#</th><th>Departamento</th><th class="num">Uds</th><th class="num">Importe</th><th>% del total</th>
+    </tr></thead><tbody>${rows}</tbody>`;
+  }
+
+  // Table — inventario valorizado
+  initTable('t4b', C.fin.invVal, [
+    { k: 'clave',           h: 'Clave', fmt: v => `<small>${v}</small>` },
+    { k: 'descripcion',     h: 'Descripción' },
+    { k: 'existencia',      h: 'Exist.', cls: 'num', fmt: v => num(v) },
+    { k: 'precio',          h: 'Precio', cls: 'num', fmt: v => mon(v) },
+    { k: 'valor_inventario',h: 'Valor Inv.', cls: 'num', fmt: v => mon(v) },
+  ], 15);
+}
+
+function reset4() {
+  ['f4-mes','f4-macro','f4-dept'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+  r4();
+}
+
+/* ──────────────────────────────────────────────────────────────
+   UTIL
+────────────────────────────────────────────────────────────── */
+function trunc(s, len) { return s && s.length > len ? s.substring(0, len) + '…' : (s || ''); }
+
+/* ──────────────────────────────────────────────────────────────
+   START
+────────────────────────────────────────────────────────────── */
+loadAll();
+</script>
+</body>
+</html>
